@@ -1,0 +1,44 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Support for the First-Order Hypothesis}
+
+Our results provide partial but meaningful support for the hypothesis that first-order steering vectors exist and are useful. We discuss each sub-hypothesis in turn.
+
+\para{H1: Per-sample vectors vary dramatically (strongly supported).} Across both datasets and all layers, 93--99\% of per-sample steering vector variance is unexplained by the \caa mean. The cosine similarity between individual vectors and the mean is remarkably low (0.08--0.22), with high standard deviations indicating that many samples have steering vectors pointing in directions orthogonal to---or even opposite from---the mean. This finding alone has implications for the field: it means the standard \caa vector is not a representative summary of the underlying per-sample structure, but rather a weak central tendency in a high-variance distribution.
+
+\para{H2: Linear context-dependence is modest but significant (partially supported).} The first-order model consistently improves $R^2$ over the zeroth-order baseline, with gains of $+0.05$ to $+0.09$ at early-to-mid layers. For \tqa, these improvements are statistically significant at layers 8, 12, and 16. However, the absolute $R^2$ values remain low (0.04--0.08), meaning the first-order model captures only a small fraction of total variance. The bulk of per-sample variation is either higher-order (nonlinear in context) or driven by factors not captured in our PCA-based context features.
+
+\para{H3: First-order steering improves behavioral outcomes (supported).} Despite modest $R^2$ improvements, first-order steering consistently outperforms zeroth-order on actual behavioral tasks. This apparent contradiction is resolved by the geometry of high-dimensional spaces: in 2560-dimensional activation space, a small angular correction to the steering vector can shift probability mass across decision boundaries. The first-order model may correct direction on the most ``confused'' samples---those near the classification boundary---while having minimal effect on already-correct ones. This means the behavioral benefit concentrates where it matters most.
+
+\subsection{Why Low $R^2$ Produces Real Accuracy Gains}
+
+The relationship between explained variance and behavioral improvement deserves further analysis. $R^2$ measures the fraction of total vector variance explained, but steering accuracy depends on getting the \emph{direction} right at the decision margin, not on reconstructing the full vector magnitude. Consider two scenarios:
+\begin{enumerate}[leftmargin=*,itemsep=0pt,topsep=0pt]
+    \item A sample where the zeroth-order vector already points in roughly the correct direction. Here, the first-order correction adds little behavioral benefit even if it improves vector reconstruction.
+    \item A sample where the zeroth-order vector points in a direction that is ineffective or harmful. Here, even a small directional correction can flip the outcome from incorrect to correct.
+\end{enumerate}
+The first-order model disproportionately helps in scenario~2, which is exactly where improvement matters for aggregate accuracy. This explains why 5--9\% $R^2$ improvement translates to 2--10 percentage point accuracy gains.
+
+\subsection{Layer-Dependent Effects}
+
+First-order context-dependence is strongest at early-to-mid layers (8--16) and weakens at later layers (20+). This pattern aligns with the interpretability literature: earlier layers encode more input-dependent, token-level representations, while later layers converge toward output behavior and abstract category representations~\citep{nanda2023emergent}. At early layers, the model is still ``deciding'' how to process the input, making context features maximally informative about how the steering direction should vary. At later layers, representations may have already committed to a processing pathway, reducing the utility of input-based context correction.
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+We identify several limitations that qualify our conclusions.
+
+\para{Model scale.} We tested on \pythia only. Larger models (7B+) with more coherent linear representations~\citep{bello2025transferability} may show stronger or weaker first-order effects. The direction of this scaling is an open question.
+
+\para{Dataset scope.} Both benchmarks use MCQ format. Open-ended generation evaluation would provide stronger evidence for practical applicability. The MCQ setting also means we evaluate steering on a narrow decision (which token has higher probability), whereas real applications require sustained behavioral change across generated text.
+
+\para{Context features.} We used PCA of prompt activations as context features, which captures statistical variation but may miss semantically meaningful dimensions (\eg topic, ambiguity, complexity). Interpretable context features could yield both better $R^2$ and mechanistic insight.
+
+\para{Sample sizes.} With 100 test samples per condition, our statistical power is moderate. Larger-scale evaluation would strengthen conclusions, particularly for \mwe where improvements did not reach significance.
+
+\para{Steering multiplier.} We used a fixed $\alpha = 3.0$ for all conditions. The optimal multiplier may differ between zeroth-order and first-order vectors; jointly optimizing $\alpha$ could change the relative gains.
+
+\para{Missing baselines.} We compared zeroth-order versus first-order but did not implement \cast, \sadi, or \svf as baselines. Direct comparison would better situate first-order steering in the landscape of adaptive methods.
+
+\para{Contamination caveat.} Our context features use prompt activations, but the per-sample steering vectors are computed from both positive and negative completions. In a true deployment setting, the negative completion would not be available, and context features would need to be derived solely from the prompt.

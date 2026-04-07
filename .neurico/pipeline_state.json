@@ -1,0 +1,34 @@
+{
+  "created_at": "2026-04-07T01:28:40.956725",
+  "stages": {
+    "resource_finder": {
+      "status": "completed",
+      "started_at": "2026-04-07T01:28:40.957056",
+      "completed_at": "2026-04-07T01:54:19.775592",
+      "success": true,
+      "outputs": {
+        "literature_review": "/workspaces/cond-steering-vectors-claude/literature_review.md",
+        "resources_catalog": "/workspaces/cond-steering-vectors-claude/resources.md",
+        "papers_dir": "/workspaces/cond-steering-vectors-claude/papers",
+        "datasets_dir": "/workspaces/cond-steering-vectors-claude/datasets",
+        "code_dir": "/workspaces/cond-steering-vectors-claude/code"
+      }
+    },
+    "experiment_runner": {
+      "status": "completed",
+      "started_at": "2026-04-07T01:54:19.775843",
+      "completed_at": "2026-04-07T02:19:14.683179",
+      "success": true,
+      "outputs": {
+        "success": true,
+        "return_code": 0,
+        "elapsed_time": 1494.896344423294,
+        "log_file": "/workspaces/cond-steering-vectors-claude/logs/execution_claude.log",
+        "transcript_file": "/workspaces/cond-steering-vectors-claude/logs/execution_claude_transcript.jsonl"
+      }
+    }
+  },
+  "current_stage": null,
+  "completed": true,
+  "completed_at": "2026-04-07T02:19:14.683637"
+}

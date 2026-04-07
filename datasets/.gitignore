@@ -1,0 +1,20 @@
+# Ignore large dataset files but keep samples and documentation
+**/arrow
+**/cache
+**/*.arrow
+**/*.parquet
+**/*.bin
+**/state.json
+**/dataset_info.json
+
+# HuggingFace datasets cache format
+**/data/
+**/dataset_dict.json
+
+# Git-cloned repos (steering-bench)
+**/repo/
+
+# Keep sample files and documentation
+!**/sample_*.json
+!**/*.md
+!.gitignore

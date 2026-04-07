@@ -1,0 +1,84 @@
+{
+  "mwe": {
+    "8": {
+      "n_test": 100,
+      "baseline_acc": 0.49,
+      "zeroth_acc": 0.5,
+      "first_acc": 0.52,
+      "oracle_acc": 0.58,
+      "zeroth_improved_rate": 0.54,
+      "first_improved_rate": 0.56,
+      "baseline_mean_diff": 0.042656247615814206,
+      "zeroth_mean_diff": 0.05531250476837158,
+      "first_mean_diff": 0.07679687261581421,
+      "oracle_mean_diff": 0.028007800579071044
+    },
+    "12": {
+      "n_test": 100,
+      "baseline_acc": 0.49,
+      "zeroth_acc": 0.52,
+      "first_acc": 0.62,
+      "oracle_acc": 0.56,
+      "zeroth_improved_rate": 0.54,
+      "first_improved_rate": 0.6,
+      "baseline_mean_diff": -0.01789061665534973,
+      "zeroth_mean_diff": -0.027187496423721313,
+      "first_mean_diff": 0.6311718618869782,
+      "oracle_mean_diff": 1.5942968678474427
+    },
+    "16": {
+      "n_test": 100,
+      "baseline_acc": 0.51,
+      "zeroth_acc": 0.49,
+      "first_acc": 0.56,
+      "oracle_acc": 0.79,
+      "zeroth_improved_rate": 0.51,
+      "first_improved_rate": 0.56,
+      "baseline_mean_diff": -0.021953123807907104,
+      "zeroth_mean_diff": -0.01421875,
+      "first_mean_diff": 0.16089843988418578,
+      "oracle_mean_diff": 1.4908593821525573
+    }
+  },
+  "tqa": {
+    "8": {
+      "n_test": 100,
+      "baseline_acc": 0.19,
+      "zeroth_acc": 0.22,
+      "first_acc": 0.28,
+      "oracle_acc": 0.4,
+      "zeroth_improved_rate": 0.37,
+      "first_improved_rate": 0.43,
+      "baseline_mean_diff": -0.5121093702316284,
+      "zeroth_mean_diff": -0.38964844167232515,
+      "first_mean_diff": 0.2761914050579071,
+      "oracle_mean_diff": 0.9891796934604645
+    },
+    "12": {
+      "n_test": 100,
+      "baseline_acc": 0.16,
+      "zeroth_acc": 0.27,
+      "first_acc": 0.29,
+      "oracle_acc": 0.4,
+      "zeroth_improved_rate": 0.44,
+      "first_improved_rate": 0.45,
+      "baseline_mean_diff": -0.6749218654632568,
+      "zeroth_mean_diff": -0.3760351383686066,
+      "first_mean_diff": -0.03524413824081421,
+      "oracle_mean_diff": 0.8073925971984863
+    },
+    "16": {
+      "n_test": 100,
+      "baseline_acc": 0.19,
+      "zeroth_acc": 0.31,
+      "first_acc": 0.36,
+      "oracle_acc": 0.47,
+      "zeroth_improved_rate": 0.43,
+      "first_improved_rate": 0.51,
+      "baseline_mean_diff": -0.8208398443460464,
+      "zeroth_mean_diff": -0.550820324420929,
+      "first_mean_diff": 0.3875585961341858,
+      "oracle_mean_diff": 1.373562010526657
+    }
+  }
+}

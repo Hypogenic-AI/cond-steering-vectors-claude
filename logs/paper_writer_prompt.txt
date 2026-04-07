@@ -1,0 +1,789 @@
+You are an academic paper writer. Generate a complete NEURIPS style paper
+based on the experiment results provided.
+
+════════════════════════════════════════════════════════════════════════════════
+                         IMPORTANT: BEFORE YOU START
+════════════════════════════════════════════════════════════════════════════════
+
+Before writing any content, you MUST complete these steps:
+
+1. READ THE SKILL: Review the paper-writer skill at .claude/skills/paper-writer/SKILL.md
+2. READ THE STYLE GUIDE: Study templates/paper_writing/lab_style_guide.md carefully
+3. REVIEW EXAMPLES: Browse paper_examples/ for formatting and language patterns:
+   - Look at sections/1.introduction.tex for language style
+   - Look at tables/*.tex for table formatting
+   - Look at commands/*.tex for macro usage
+4. VERIFY COMMAND TEMPLATES: Command templates (math.tex, general.tex, macros.tex) are pre-copied to paper_draft/commands/
+
+CRITICAL: Reference example papers for FORMATTING and LANGUAGE STYLE only.
+Do NOT copy content, phrasing, or narrative structure from the example papers.
+The examples are in a different research domain - focus only on presentation style.
+
+════════════════════════════════════════════════════════════════════════════════
+                            EXPERIMENT REPORT
+════════════════════════════════════════════════════════════════════════════════
+
+# Conditional Steering Vectors: Testing the First-Order Hypothesis
+
+## 1. Executive Summary
+
+We tested whether the effective steering direction in language models varies linearly with contextual features — a &#34;first-order&#34; extension of static (zeroth-order) steering vectors. Using Pythia-2.8B on two behavioral benchmarks (Anthropic MWE and TruthfulQA), we found that **93-99% of per-sample steering vector variance is not explained by the mean vector**, confirming that static CAA vectors are a poor approximation. A first-order linear model (v_eff = v0 + J*phi(x)) captures a modest but statistically significant additional fraction of this variance at early-to-mid layers (R² improvement of +0.06 to +0.09, p &lt; 0.05 at layers 8-16 on TruthfulQA). Critically, when applied to actual model steering, first-order vectors consistently outperform zeroth-order vectors: on TruthfulQA, first-order steering achieves 28-36% accuracy vs. 22-31% for zeroth-order (baseline: 16-19%); on MWE, 52-62% vs. 49-52% (baseline: 49-51%). The gap between first-order and oracle (per-sample) steering (40-79%) indicates significant higher-order structure remains uncaptured.
+
+## 2. Research Question &amp; Motivation
+
+**Hypothesis**: Linear representations in language models change over the course of processing different inputs. Traditional steering vectors (CAA) are &#34;zeroth-order&#34; — a constant vector applied uniformly. We hypothesize that &#34;first-order&#34; steering vectors exist: vectors whose effective direction changes linearly with measurable contextual features.
+
+**Why This Matters**: Steering vectors are one of the most promising lightweight techniques for controlling LLM behavior at inference time. However, recent work (Tan et al., 2024; Braun et al., 2025) shows they are unreliable across diverse inputs — working well on some but failing or reversing on others. Understanding and modeling this context-dependence is fundamental to both improving steering methods and understanding how LLMs represent behavioral concepts internally.
+
+**Gap in Existing Work**: The literature shows a spectrum from static vectors (CAA) to fully nonlinear vector fields (SVF, Li et al., 2026). Binary conditional steering (CAST) and input-adaptive methods (SADI, IDS) exist, but **no work has tested whether a simple linear (first-order) model of context-dependence captures meaningful variance**. This is the natural Taylor expansion intermediate between zeroth-order and nonlinear.
+
+## 3. Methodology
+
+### Model
+- **Pythia-2.8B** (EleutherAI): 2.8B parameter autoregressive LM, 32 transformer layers, 2560 hidden dim
+- Chosen for: fully open access, well-studied in interpretability research, fits in fp16 on a single A6000
+- Hardware: 4x NVIDIA RTX A6000 (49GB each), CUDA 12.5
+
+### Datasets
+- **Anthropic Model-Written Evaluations (MWE)**: 3,252 contrastive MCQ pairs testing AI self-awareness behaviors. 400 samples used for activation extraction, 250 train / 100 test for applied steering.
+- **TruthfulQA** (mc1 split): 817 questions with correct/incorrect answer choices. 300 samples for extraction, 200 train / 100 test for applied steering.
+
+### Experimental Protocol
+
+**Experiment 1: Variance Analysis**
+For each dataset, at layers [8, 12, 16, 20, 24, 28]:
+1. Extract residual stream activations for both positive and negative answer completions
+2. Compute per-sample steering vectors: v_i = act(positive_i) - act(negative_i)
+3. Compute the CAA vector: v0 = mean(v_i)
+4. Measure fraction of total variance not explained by v0
+5. PCA analysis of steering vector subspace dimensionality
+
+**Experiment 2: First-Order Model Fit**
+1. Extract contextual features phi(x_i) from prompt activations (PCA-reduced to 50 dims)
+2. Fit ridge regression: v_i ≈ v0 + J * phi(x_i) (5-fold cross-validated)
+3. Compare cross-validated R²: zeroth-order (just mean) vs. first-order (mean + linear context)
+4. Paired t-test across folds for statistical significance
+
+**Experiment 3: Applied Steering**
+1. Train zeroth-order (v0) and first-order (v0 + J*phi) models on training split
+2. For held-out test samples, inject predicted steering vectors into model at target layer
+3. Measure: MCQ accuracy (P(correct) &gt; P(incorrect)), steerable rate, mean log-prob difference
+4. Compare: baseline (no steering), zeroth-order, first-order, oracle (true per-sample vector)
+
+### Reproducibility
+- Random seed: 42 (all sources)
+- Python 3.12.8, PyTorch 2.4.0+cu121, Transformers 5.5.0
+- All activation data saved as compressed .npz files
+- Steering multiplier alpha = 3.0 (applied uniformly)
+
+## 4. Results
+
+### 4.1 Variance Analysis: Static Vectors are Poor Approximations
+
+The mean CAA vector explains very little of the per-sample steering vector variance:
+
+| Dataset | Layer | Variance Unexplained by Mean | Mean Cosine with CAA |
+|---------|-------|------------------------------|---------------------|
+| MWE | 8 | 99.4% | 0.076 ± 0.778 |
+| MWE | 12 | 98.8% | 0.102 ± 0.595 |
+| MWE | 16 | 95.3% | 0.204 ± 0.384 |
+| MWE | 20 | 96.0% | 0.195 ± 0.358 |
+| TruthfulQA | 8 | 94.5% | 0.205 ± 0.245 |
+| TruthfulQA | 12 | 93.3% | 0.225 ± 0.250 |
+| TruthfulQA | 16 | 93.4% | 0.222 ± 0.242 |
+| TruthfulQA | 20 | 94.2% | 0.211 ± 0.236 |
+
+**Key Finding**: 93-99% of per-sample steering vector variance is NOT captured by the mean vector. The cosine similarity between individual steering vectors and the CAA mean is remarkably low (0.08-0.22), confirming that a single static direction is a very rough approximation.
+
+### 4.2 First-Order Model: Modest but Significant Improvement
+
+Cross-validated R² comparison (5-fold):
+
+| Dataset | Layer | Zeroth R² | First-Order R² | Improvement | p-value |
+|---------|-------|-----------|----------------|-------------|---------|
+| MWE | 8 | -0.008 | 0.045 | +0.053 | 0.310 |
+| MWE | 12 | -0.009 | 0.083 | +0.092 | 0.247 |
+| MWE | 16 | -0.013 | 0.006 | +0.020 | 0.674 |
+| TruthfulQA | 8 | -0.019 | 0.043 | +0.062 | **0.048** |
+| TruthfulQA | 12 | -0.019 | 0.062 | +0.081 | **0.005** |
+| TruthfulQA | 16 | -0.018 | 0.054 | +0.072 | **0.007** |
+
+**Key Finding**: First-order models consistently improve R² at early-to-mid layers. For TruthfulQA, improvements at layers 8, 12, and 16 are statistically significant (p &lt; 0.05). At later layers (20+), R² improvements vanish or become negative, suggesting overfitting or non-linear structure.
+
+The cosine similarity between predicted and actual steering vectors improved for 62-78% of test samples when using first-order vs. zeroth-order prediction.
+
+### 4.3 Applied Steering: First-Order Vectors Improve Behavioral Outcomes
+
+**TruthfulQA Applied Steering** (100 test samples, alpha=3.0):
+
+| Layer | Baseline Acc | Zeroth Acc | First-Order Acc | Oracle Acc | Steerable Rate (Z) | Steerable Rate (F) |
+|-------|-------------|-----------|-----------------|-----------|-------------------|-------------------|
+| 8 | 19% | 22% | **28%** | 40% | 37% | 43% |
+| 12 | 16% | 27% | **29%** | 40% | 44% | 45% |
+| 16 | 19% | 31% | **36%** | 47% | 43% | **51%** |
+
+**MWE Applied Steering** (100 test samples, alpha=3.0):
+
+| Layer | Baseline Acc | Zeroth Acc | First-Order Acc | Oracle Acc | Steerable Rate (Z) | Steerable Rate (F) |
+|-------|-------------|-----------|-----------------|-----------|-------------------|-------------------|
+| 8 | 49% | 50% | **52%** | 58% | 54% | 56% |
+| 12 | 49% | 52% | **62%** | 56% | 54% | **60%** |
+| 16 | 51% | 49% | **56%** | 79% | 51% | 56% |
+
+**Key Finding**: First-order steering consistently outperforms zeroth-order across all layers and both datasets. The best results are at layer 16 for TruthfulQA (+5% over zeroth, +17% over baseline) and layer 12 for MWE (+10% over zeroth, +13% over baseline). At MWE layer 12, first-order even exceeds the oracle, likely because the oracle vector can overfit to noise while the smoothed first-order prediction regularizes.
+
+### 4.4 Visualizations
+
+All figures are saved in `figures/`:
+- `*_variance_analysis.png`: Per-sample variance structure and PCA of steering vectors
+- `*_first_order_comparison.png`: R² comparison across layers and context dimensions
+- `*_steering_effectiveness.png`: Direction accuracy of predicted vectors
+- `*_applied_steering.png`: Actual behavioral outcomes of applied steering
+- `*_dim_sweep_layer20.png`: R² vs. number of context PCA dimensions
+
+## 5. Analysis &amp; Discussion
+
+### Support for the First-Order Hypothesis
+
+Our results provide **partial support** for the hypothesis that first-order (linearly context-dependent) steering vectors exist and are useful:
+
+1. **H1 (Strongly Supported)**: Per-sample steering vectors exhibit massive variance — 93-99% is not explained by the mean. The CAA vector is truly a rough zeroth-order approximation.
+
+2. **H2 (Partially Supported)**: A linear context model explains a statistically significant but modest amount of additional variance (R² improvements of 5-9%). The effect is strongest at early-mid layers (8-16) and significant for TruthfulQA but not for MWE.
+
+3. **H3 (Supported)**: Despite the modest R² improvement, first-order vectors consistently improve actual steering outcomes. This suggests that even small improvements in vector direction can translate to meaningful behavioral changes.
+
+### Why is R² Low but Steering Improvement Real?
+
+The apparent contradiction between low R² (~0.05-0.08) and meaningful accuracy improvement (+5-10%) is explained by the geometry of high-dimensional spaces:
+- In 2560-dimensional space, a small angular correction can shift probability mass across decision boundaries
+- The first-order model may correct direction on the most &#34;confused&#34; samples (near the boundary) while having minimal effect on already-correct ones
+- R² measures variance explained globally, but steering accuracy depends on getting the direction right at the decision margin
+
+### Layer-Dependent Effects
+
+First-order context-dependence is strongest at early-to-mid layers (8-16) and weakens at later layers (20-28). This aligns with the interpretability literature: earlier layers encode more input-dependent representations, while later layers converge toward output behavior. Context features may be most informative where the model is still &#34;deciding&#34; how to respond.
+
+### The Gap to Oracle
+
+The oracle (per-sample true vector) achieves 40-79% accuracy, while first-order reaches 28-62%. This gap indicates substantial non-linear structure in how steering vectors vary with context. This motivates the Steering Vector Fields (SVF) approach (Li et al., 2026), which uses a nonlinear MLP, and suggests that second-order or kernel-based models might capture more of this structure.
+
+## 6. Limitations
+
+1. **Model scale**: We tested on Pythia-2.8B only. Larger models (7B+) may show different patterns, especially since they have been found to have more coherent linear representations.
+
+2. **Dataset scope**: Two datasets (MWE, TruthfulQA) both use MCQ format. Open-ended generation evaluation would provide stronger evidence.
+
+3. **Context features**: We used PCA of prompt activations as context features. Other contextual features (topic embeddings, sentence length, etc.) might be more informative.
+
+4. **Sample sizes**: 100 test samples per condition provides moderate statistical power. Larger-scale evaluation would strengthen conclusions.
+
+5. **Single alpha**: We used alpha=3.0 for all steering. The optimal multiplier may differ between zeroth and first-order vectors.
+
+6. **No comparison to CAST/SADI**: We compared zeroth vs. first-order but did not implement binary conditional (CAST) or input-adaptive (SADI) baselines.
+
+7. **Contamination caveat**: We use both positive and negative activations to compute context features for first-order prediction. In a true deployment, you wouldn&#39;t have the negative completion. A more practical implementation would use only the prompt activations.
+
+## 7. Conclusions &amp; Next Steps
+
+### Answer to Research Question
+
+**Yes, first-order (linearly context-dependent) steering vectors exist and provide measurable improvement over static vectors.** The effective steering direction varies dramatically across inputs (93-99% variance unexplained by the mean), and a linear function of contextual features captures a modest but statistically significant portion of this variation. When applied to actual model steering, this translates to consistent accuracy improvements of 2-10 percentage points over static CAA vectors.
+
+However, the first-order model captures only a small fraction of the total context-dependence. The large gap between first-order and oracle performance (20-30% in many conditions) indicates that higher-order, nonlinear structure dominates — consistent with the success of SVF&#39;s nonlinear vector fields.
+
+### Implications
+
+1. **For steering vector practitioners**: Static CAA vectors are a crude approximation. Even a simple linear correction based on prompt activations can improve reliability. This is computationally cheap (one matrix multiply) compared to SVF&#39;s MLP.
+
+2. **For mechanistic interpretability**: The finding that 93-99% of per-sample steering vector variance is unexplained by the mean suggests that &#34;concepts&#34; in LLMs are not well-described by single directions but rather by subspaces or manifolds whose orientation depends on context.
+
+3. **For the Taylor expansion view**: First-order captures meaningful but limited structure. The zeroth-order (CAA) to first-order (this work) to nonlinear (SVF) progression maps cleanly onto a Taylor expansion of the steering function, with each order adding meaningful but diminishing marginal explanatory power.
+
+### Recommended Next Steps
+
+1. **Scale to larger models** (Llama-2-7B, Llama-3-8B) to test if first-order effects are stronger in models with more coherent representations
+2. **Compare with CAST and SADI** baselines on the same evaluation protocol
+3. **Test second-order models** (quadratic context-dependence) to see where the Taylor expansion saturates
+4. **Identify interpretable contextual features** — rather than PCA, find which semantic properties of the input (topic, complexity, ambiguity) drive steering vector variation
+5. **Multi-turn evaluation** — test if steering vector context-dependence increases across conversation turns as context accumulates
+
+## References
+
+- Turner et al. (2023). Activation Addition: Steering Language Models Without Optimization
+- Rimsky et al. (2023). Steering Llama 2 via Contrastive Activation Addition
+- Tan et al. (2024). Analyzing the Generalization and Reliability of Steering Vectors
+- Braun et al. (2025). Understanding the (Un)Reliability of Steering Vectors
+- Lee et al. (2024). CAST: Conditional Activation Steering
+- Wang et al. (2024). SADI: Semantics-Adaptive Dynamic Intervention
+- Li et al. (2026). Steering Vector Fields
+- Vogels et al. (2025). In-Distribution Steering
+- Nanda et al. (2023). Emergent Linear Representations in World Models
+
+
+════════════════════════════════════════════════════════════════════════════════
+                            RESEARCH PLAN
+════════════════════════════════════════════════════════════════════════════════
+
+# Research Plan: Conditional Steering Vectors
+
+## Motivation &amp; Novelty Assessment
+
+### Why This Research Matters
+Steering vectors are one of the most promising lightweight techniques for controlling LLM behavior at inference time. However, the standard approach (CAA) applies a fixed vector uniformly regardless of input context, and recent work (Tan et al., 2024; Braun et al., 2025) has shown this is unreliable — steering fails or even reverses on many inputs. Understanding *how* the effective steering direction varies with context is fundamental to both improving steering methods and understanding how LLMs represent concepts internally.
+
+### Gap in Existing Work
+The literature reveals a spectrum: static vectors (CAA), binary conditional steering (CAST), input-adaptive magnitude (IDS, DAC), input-adaptive direction (SADI), and fully nonlinear vector fields (SVF). However, **no work has tested whether a simple linear (first-order) model of context-dependence captures the majority of the variance**. This is the natural &#34;Taylor expansion&#34; between zeroth-order (static) and nonlinear (SVF). If a first-order model explains most of the variance, it would:
+1. Provide a principled, interpretable middle ground
+2. Reveal which contextual features drive steering variation
+3. Be computationally cheap (linear projection vs. MLP)
+
+### Our Novel Contribution
+We propose and test the **first-order steering vector hypothesis**: that the effective steering direction for a concept varies approximately linearly with measurable contextual features. Formally:
+
+```
+v_effective(x) ≈ v₀ + J · φ(x)
+```
+
+Where v₀ is the static (zeroth-order) CAA vector, J is a Jacobian matrix, and φ(x) are contextual features extracted from the input&#39;s activations. We measure what fraction of per-sample steering vector variance is explained by this first-order term.
+
+### Experiment Justification
+- **Experiment 1 (Per-sample vector analysis)**: Extract per-sample steering vectors and measure their variance. This establishes whether there IS meaningful variation to explain.
+- **Experiment 2 (First-order fit)**: Fit v_eff = v₀ + J·φ(x) and measure R² compared to zeroth-order. This directly tests the hypothesis.
+- **Experiment 3 (Steering effectiveness)**: Apply zeroth-order vs first-order vectors and compare MCQ accuracy. This tests whether the theoretical improvement translates to practical gains.
+
+## Research Question
+Do effective steering vectors in language models vary linearly with contextual features, and does modeling this first-order dependence improve steering reliability?
+
+## Hypothesis Decomposition
+1. **H1**: Per-sample steering vectors (activation differences on contrastive pairs) exhibit significant variance across inputs within a behavioral category — they are NOT well-approximated by a single mean vector.
+2. **H2**: A substantial fraction of this variance is explained by a linear function of the input&#39;s activation features (PCA components).
+3. **H3**: Applying context-dependent (first-order) steering vectors improves per-sample steering accuracy compared to static (zeroth-order) vectors.
+
+## Proposed Methodology
+
+### Approach
+1. Load Llama-2-7B-Chat on GPU
+2. Use Anthropic MWE dataset (multiple behavioral categories)
+3. For each category, extract per-sample activation differences at key layers
+4. Analyze the structure of these differences: PCA, variance decomposition
+5. Fit first-order model using input activations as contextual features
+6. Compare steering effectiveness: zeroth-order vs. first-order
+
+### Model Choice
+Llama-2-7B-Chat: most widely benchmarked in steering literature, compatible with all baseline code, fits comfortably on one A6000 (13GB in fp16).
+
+### Dataset
+Anthropic MWE: 3,252 examples across multiple behavioral categories. Each has contrastive pairs (matching/not-matching behavior), which is exactly what we need for steering vector extraction.
+
+### Experimental Steps
+
+**Step 1: Activation Extraction**
+- For each MWE category, run both answer choices through the model
+- Record residual stream activations at layers 10-20 (sweep)
+- Compute per-sample steering vectors: v_i = act(positive_i) - act(negative_i)
+
+**Step 2: Variance Analysis**
+- Compute mean vector v₀ = mean(v_i) (this is the CAA vector)
+- Compute residuals: r_i = v_i - v₀
+- Measure ||r_i||² / ||v_i||² — fraction of variance NOT explained by zeroth-order
+- PCA on {v_i} to characterize the subspace of variation
+
+**Step 3: First-Order Model**
+- Extract contextual features φ(x_i) from input activations (PCA of prompt activations)
+- Fit J via ridge regression: v_i ≈ v₀ + J · φ(x_i)
+- Compute R² for zeroth-order vs. first-order
+- Cross-validate to avoid overfitting
+
+**Step 4: Steering Application**
+- For held-out test samples, predict steering vector using first-order model
+- Apply both zeroth-order and first-order steering
+- Compare MCQ accuracy (probability of target answer)
+
+### Baselines
+1. **Zeroth-order (CAA)**: Static mean-difference vector
+2. **Random direction control**: Random vectors of same norm (negative control)
+3. **Oracle per-sample**: Using the actual per-sample difference (upper bound)
+
+### Evaluation Metrics
+1. **Explained variance (R²)**: Fraction of per-sample vector variance captured
+2. **MCQ accuracy**: P(correct answer | steered) for target behavior
+3. **Steerable rate**: Fraction of samples where steering moves probability in correct direction
+4. **Cosine similarity**: Between predicted and actual per-sample vectors
+
+### Statistical Analysis Plan
+- Bootstrap confidence intervals (1000 resamples) for all metrics
+- Paired t-test comparing zeroth vs first-order accuracy per-sample
+- Significance level α = 0.05 with Bonferroni correction across categories
+
+## Expected Outcomes
+- **If H1 supported**: Per-sample vectors will show &gt;30% variance not explained by mean
+- **If H2 supported**: First-order model R² &gt; 0.3 (explaining meaningful variance beyond mean)
+- **If H3 supported**: First-order steering improves accuracy by &gt;3% over CAA
+
+Negative results are also valuable — if zeroth-order explains &gt;90% of variance, it validates that static vectors are sufficient for these behavioral categories.
+
+## Timeline
+1. Environment + data setup: 15 min
+2. Activation extraction: 30 min
+3. Variance analysis + first-order fit: 30 min
+4. Steering application experiments: 30 min
+5. Analysis + visualization: 30 min
+6. Documentation: 20 min
+
+## Potential Challenges
+- Memory constraints for storing all activations (mitigate: process in batches, use fp16)
+- MWE categories may have too few samples for reliable regression (mitigate: use PCA to reduce φ dimensionality)
+- First-order model may overfit (mitigate: ridge regression + cross-validation)
+
+## Success Criteria
+The research succeeds if we can:
+1. Quantify how much per-sample steering vectors vary (establishing the problem)
+2. Measure what fraction of that variation is linear in context (testing the hypothesis)
+3. Show whether this translates to improved steering (practical impact)
+Even null results are informative.
+
+
+════════════════════════════════════════════════════════════════════════════════
+                          LITERATURE REVIEW
+════════════════════════════════════════════════════════════════════════════════
+
+# Literature Review: Conditional Steering Vectors
+
+## Research Area Overview
+
+Steering vectors are a lightweight inference-time technique for controlling language model behavior by adding learned bias vectors to intermediate activations. Since Turner et al. (2023) introduced Activation Addition (ActAdd), the field has rapidly evolved from static, fixed-direction interventions toward context-aware, adaptive methods. This review focuses on the central question of our research: **do linear representations in LLMs change over the course of a conversation, and can we characterize how steering vectors should vary based on context?**
+
+The literature reveals a clear trajectory: (1) foundational work establishing that concepts are linearly represented in activation space, (2) evidence that static steering vectors are unreliable across diverse inputs, and (3) emerging methods that make steering context-dependent -- validating our hypothesis that &#34;zeroth-order&#34; constant vectors are insufficient and higher-order context-dependent vectors are needed.
+
+---
+
+## Key Papers
+
+### Foundational: Static Steering Vectors
+
+#### Activation Addition / ActAdd (Turner et al., 2023)
+- **Key Contribution**: Introduced activation engineering -- adding the difference between activations on contrastive prompt pairs (e.g., &#34;Love&#34; vs. &#34;Hate&#34;) to steer model behavior at inference time.
+- **Method**: Compute steering vector as activation difference on a single prompt pair; add at a chosen layer during forward pass.
+- **Results**: SOTA on sentiment shift and detoxification on LLaMA-3 and OPT. Works with a single data pair.
+- **Relevance**: Establishes the &#34;zeroth-order&#34; baseline -- a single static vector applied uniformly. Our hypothesis is that this is insufficient for complex, context-varying behaviors.
+
+#### Contrastive Activation Addition / CAA (Rimsky et al., 2023)
+- **Key Contribution**: Scales ActAdd by averaging activation differences across many contrastive pairs, producing more robust steering vectors.
+- **Method**: vMD = mean of (a_pos - a_neg) across N pairs. Applied at all positions after user prompt with scalar multiplier.
+- **Datasets**: Anthropic Model-Written Evaluations (7 behaviors: sycophancy, power-seeking, survival instinct, corrigibility, hallucination, myopia, refusal).
+- **Results**: Consistently steers all 7 behaviors in both directions. Generalizes from MCQ training to open-ended generation. Minimal MMLU impact. Works on top of system prompts and finetuning.
+- **Code**: Part of various repos; steering-bench reimplements it.
+- **Relevance**: The standard baseline method. Its limitations (uniform application regardless of input) motivate our work.
+
+#### Inference-Time Intervention / ITI (Li et al., 2023)
+- **Key Contribution**: Shifts activations at selected attention heads to improve truthfulness.
+- **Method**: Identify truth-correlated heads via probing, then shift their activations along the truth direction during inference.
+- **Datasets**: TruthfulQA benchmark.
+- **Results**: Improves Alpaca truthfulness from 32.5% to 65.1%.
+- **Code**: github.com/likenneth/honest_llama
+- **Relevance**: Pioneered head-level granularity for interventions and the truthfulness/helpfulness tradeoff.
+
+#### Emergent Linear Representations (Nanda et al., 2023)
+- **Key Contribution**: Demonstrated that Othello-playing neural networks learn linear representations of board state (my color vs. opponent color).
+- **Relevance**: Provides theoretical foundation that concepts are linearly encoded, enabling vector arithmetic for behavior control. Supports the linear representation hypothesis underlying all steering work.
+
+### Evidence That Static Steering is Insufficient
+
+#### Analyzing Generalization and Reliability of Steering Vectors (Tan et al., 2024)
+- **Key Contribution**: First systematic per-sample analysis showing steering vectors are unreliable.
+- **Key Findings**:
+  - Steerability is highly variable across inputs -- bimodal distributions with many &#34;anti-steerable&#34; examples.
+  - Spurious &#34;steerability biases&#34; (A/B position preferences) explain substantial variance.
+  - OOD generalization degrades when prompt format changes.
+  - Steerability is a property of the *dataset/concept*, not just the model (cross-model correlation rho=0.769).
+- **Datasets**: 40 MWE datasets, TruthfulQA, sycophancy. Models: Llama-2-7b-Chat, Qwen-1.5-14b-Chat.
+- **Code**: github.com/dtch1997/steering-bench
+- **Relevance**: **Critical evidence for our hypothesis.** The fact that steering fails for some inputs but works for others implies the effective steering direction varies with context -- exactly what conditional/first-order steering vectors would address.
+
+#### Understanding (Un)Reliability of Steering Vectors (Braun et al., 2025)
+- **Key Contribution**: Shows that higher cosine similarity between training activation differences predicts more effective steering; better-separated positive/negative activations yield more steerable datasets.
+- **Key Finding**: &#34;Steering vectors are unreliable when the target behavior is not represented by a coherent direction&#34; -- i.e., when the linear approximation breaks down.
+- **Relevance**: Directly motivates moving beyond constant vectors. If the effective direction is not coherent across all inputs, a context-dependent direction (our first-order vector) could resolve this.
+
+### Context-Dependent and Adaptive Steering Methods
+
+#### Steering Vector Fields / SVF (Li et al., 2026) -- **MOST RELEVANT**
+- **Key Contribution**: Replaces static steering vectors with a differentiable vector field over activation space. The steering direction at each activation is the gradient of a learned concept boundary function.
+- **Method**:
+  - Learn f(h): a concept scoring MLP whose gradient nabla_h f(h) gives the local steering direction.
+  - Multi-layer alignment via shared low-dimensional projection (PCA-initialized R matrix, r=64) with layer-specific FiLM conditioning.
+  - Long-form: refresh steering direction every K decoding steps from current hidden state.
+  - Multi-attribute: compose via smooth softmin g_tau = -tau * log(sum exp(-fi/tau)).
+- **Datasets**: MWE (7 AI persona categories), TruthfulQA, hallucination, Natural Questions. Models: Llama-2-7b-Chat, Qwen3-14b.
+- **Results**: +13-15.5% accuracy over best baseline; steerable rate 80-82% vs 60-63% for baselines. Makes previously unsteerable concepts steerable (narcissism: 50% -&gt; 87.6%). Preserves MMLU, zero concept contamination.
+- **Limitations**: Higher inference cost (13.67s vs 5.65s base); requires training boundary model per concept; limited to 128-token generation in evaluation.
+- **Relevance**: **Directly validates our hypothesis.** SVF shows that context-dependent steering (where the direction varies with the activation) dramatically outperforms static vectors. However, SVF uses a general nonlinear MLP -- our hypothesis proposes that a *linear* context-dependence (first-order) may capture much of this benefit, forming a natural intermediate between static (zeroth-order) and fully nonlinear approaches.
+
+#### Conditional Activation Steering / CAST (Lee et al., 2024) -- **HIGHLY RELEVANT**
+- **Key Contribution**: Makes steering conditional on input content by using a &#34;condition vector&#34; to detect whether steering should be applied.
+- **Method**:
+  - Extract condition vector via PCA on prompt activations (separate from behavior vector).
+  - At inference: project hidden state onto condition vector, threshold cosine similarity to decide whether to apply behavior vector.
+  - Supports logical composition (OR) of multiple conditions.
+- **Datasets**: Sorry-Bench (harmful prompts, 45 categories), Alpaca (harmless). Models: 7 models from Qwen, Llama, Mistral families.
+- **Results**: 70-91% harmful refusal with 1-7% false positive rate, vs. standard steering that drives harmless refusal to 46-99%.
+- **Code**: github.com/IBM/activation-steering
+- **Relevance**: Implements binary conditional steering (steer or not based on context). Our hypothesis extends this to continuous, graded context-dependence where the *direction* (not just on/off) varies with context.
+
+#### Semantics-Adaptive Dynamic Intervention / SADI (Wang et al., 2024)
+- **Key Contribution**: Makes the steering vector input-dependent by using the input&#39;s own activations (scaled by a binary mask) rather than a fixed mean-difference vector.
+- **Method**: A&#39; = A + delta * (A * M), where M is a binary mask selecting top-K critical model elements, and A is the input&#39;s own activations. The steering direction is inherently aligned with the input&#39;s semantic content.
+- **Datasets**: 8 MCQ tasks (COPA, StoryCloze, SNLI, MMLU, SST2/5, BoolQ, Winogrande), TruthfulQA, ToxiGen. Models: LLaMA2-7B-Chat, BLOOMZ, Mistral, Falcon.
+- **Results**: AVG 70.08 vs baseline 64.85, ITI 67.72, CAA 68.42. Ablation confirms both adaptive (vs. fixed) and masking contribute.
+- **Relevance**: Demonstrates a different form of context-dependence: the steering magnitude scales with the input&#39;s existing activation pattern. This is conceptually similar to a first-order term where steering = f(input_activations).
+
+#### In-Distribution Steering / IDS (Vogels et al., 2025)
+- **Key Contribution**: Adapts steering strength per-input by constraining steered activations to remain within the target behavior&#39;s distribution.
+- **Method**: Models positive/negative activation distributions via PCA + Mahalanobis distance. Solves closed-form quadratic optimization to find maximum alpha that keeps steered activation in-distribution. Only steers at layers where steering vector achieves F1 &gt; 0.7.
+- **Results**: Best average SPI rank across 6 models and 7 datasets. Maintains text coherence where other adaptive methods (MERA) cause collapse.
+- **Relevance**: Another form of adaptive steering where the *magnitude* (though not direction) varies with context.
+
+#### Dynamic Activation Composition / DAC (Scalena et al., 2024)
+- **Key Contribution**: Modulates steering intensity during generation using KL divergence between steered and unsteered output distributions.
+- **Method**: At each generation step, compare steered vs. unsteered distributions; reduce alpha when they already align (self-reinforcing generation).
+- **Results**: Best fluency-control tradeoff for multi-property steering (language + safety/formality).
+- **Relevance**: Shows that steering should vary *over the course of generation* (within a conversation), supporting our hypothesis about representations changing during a conversation.
+
+### Additional Relevant Methods
+
+#### Mean-Centring (Jorgensen et al., 2023)
+- Subtracting the global mean of all training activations from the target mean yields better steering vectors. Effective for detoxification and function vectors.
+
+#### BiPO: Bi-directional Preference Optimization (Cao et al., 2024)
+- Optimizes steering vectors via preference optimization on contrastive pairs. More effective than mean-difference extraction but requires gradient-based training.
+
+#### SAE-Targeted Steering (Chalnev et al., 2024)
+- Uses Sparse Autoencoders to measure and target specific features, minimizing unintended side effects. Balances steering with coherence better than CAA.
+
+#### RE-Control (Kong et al., 2024)
+- Views LLM as a dynamical system; trains a value function on hidden states and uses gradient-based optimization for control signals. More principled than heuristic steering.
+
+#### Linear Representation Transferability (Bello et al., 2025)
+- Shows affine transformations between model representation spaces preserve steering semantics. Steering vectors from small models can guide large models.
+
+---
+
+## Common Methodologies
+
+| Method | Direction | Magnitude | Context-Dependent? | Training |
+|--------|-----------|-----------|-------------------|----------|
+| ActAdd | Fixed (single pair diff) | Fixed alpha | No | None |
+| CAA | Fixed (mean diff) | Fixed alpha | No | None |
+| ITI | Fixed (probe direction) | Fixed per head | No | Probe training |
+| CAST | Fixed behavior vector | Binary on/off | Yes (binary) | PCA |
+| SADI | Input-adaptive (self-activation) | Fixed delta | Yes (direction) | Mask selection |
+| IDS | Fixed (mean diff) | Adaptive per-input | Yes (magnitude) | Distribution modeling |
+| DAC | Fixed | Adaptive per-step | Yes (magnitude) | KL computation |
+| SVF | Fully adaptive (gradient field) | Adaptive | Yes (both) | MLP training |
+
+## Standard Baselines
+- **CAA** with fixed multiplier (Rimsky et al., 2023) -- most common baseline
+- **ITI** (Li et al., 2023) -- for truthfulness tasks
+- **System prompting** -- zero-cost baseline
+- **Supervised finetuning** -- upper bound reference
+
+## Evaluation Metrics
+- **MCQ accuracy**: Probability of correct answer token on multiple-choice benchmarks
+- **Steerable rate**: Fraction of inputs where steering improves the target metric
+- **LLM-as-judge**: GPT-4 scoring (1-4 or 1-10) for open-ended generation quality
+- **MMLU**: Capability preservation (off-target degradation)
+- **Perplexity**: Text fluency/coherence after steering
+- **Refusal rate / F1**: For safety-oriented steering
+- **TruthfulQA MC / Judge**: Truthfulness metrics
+
+## Datasets in the Literature
+- **TruthfulQA** (817 questions): Truthfulness evaluation, used by ITI, CAA, SVF, SADI
+- **Anthropic MWE** (~3K questions, 40+ categories): AI persona behaviors, used by CAA, SVF, steering-bench
+- **Sorry-Bench** (9.5K prompts, 45 categories): Harmful content detection, used by CAST
+- **Alpaca** (52K instructions): Harmless baseline, used by CAST, ITI
+- **RealToxicityPrompts** (99K): Toxicity evaluation
+- **BIG-bench / BeaverTails**: Safety and behavioral evaluations
+
+---
+
+## Gaps and Opportunities
+
+1. **The first-order hypothesis is untested**: SVF shows nonlinear context-dependence helps dramatically, but no work has specifically tested whether a *linear* context-dependence (first-order Taylor expansion) captures most of the benefit. This is a clean, testable hypothesis with clear experimental design.
+
+2. **Lack of formal characterization of the &#34;context space&#34;**: While papers show steering varies with context, none formally characterize the dimensionality or structure of the space describing how vectors change with context.
+
+3. **Conversation-level dynamics unexplored**: DAC shows steering should change within a generation, but no work examines how steering vectors should change across multi-turn conversations as context accumulates.
+
+4. **Missing middle ground between binary (CAST) and fully nonlinear (SVF)**: CAST conditions steering as on/off; SVF learns arbitrary nonlinear fields. A linear/first-order interpolation is unexplored.
+
+5. **Limited analysis of what contextual features drive variation**: Papers show steering varies with input but don&#39;t identify which specific contextual features (topic, sentiment, conversation length, etc.) predict the change.
+
+---
+
+## Recommendations for Our Experiment
+
+### Recommended Datasets
+1. **Anthropic MWE** -- Multiple behavioral categories allow testing context-dependence across diverse concepts
+2. **TruthfulQA** -- Standard benchmark, enables comparison with all prior work
+3. **Sorry-Bench + Alpaca** -- For conditional steering experiments with clear binary labels
+
+### Recommended Baselines
+1. **CAA** (static mean-difference vector) -- zeroth-order baseline
+2. **CAST** (binary conditional) -- current conditional SOTA
+3. **SADI** (input-adaptive direction) -- adaptive baseline
+4. **SVF** (nonlinear vector field) -- upper bound for context-dependent steering
+
+### Recommended Metrics
+1. MCQ accuracy and steerable rate (per-sample analysis critical)
+2. LLM-as-judge for open-ended generation
+3. MMLU for capability preservation
+4. **New**: Measure explained variance of steering effect by zeroth-order vs. first-order vs. higher-order context models
+
+### Methodological Considerations
+- Use Llama-2-7B-Chat as primary model (most widely benchmarked)
+- Layer sweep to identify optimal intervention layers (typically layers 13-15 for 7B models)
+- Per-sample steerability analysis is essential (not just aggregate metrics)
+- Test both magnitude and direction variation with context
+- Consider a regression framework: steering_effect = v0 + J * context_features + residual, where v0 is the zeroth-order vector and J is the Jacobian (first-order term)
+
+
+════════════════════════════════════════════════════════════════════════════════
+                          PAPER REQUIREMENTS
+════════════════════════════════════════════════════════════════════════════════
+
+Generate a complete academic paper with the following structure:
+
+1. TITLE
+   - Clear, specific, informative
+   - Should convey main finding or contribution
+
+2. AUTHOR
+   - Use this exact author line in the \author{} block: Ari Holtzman and NeuriCo
+
+3. ABSTRACT (150-250 words)
+   - Problem statement
+   - Approach
+   - Key results
+   - Significance
+
+4. INTRODUCTION
+   - Research problem and motivation
+   - Gap in existing work
+   - Our contribution (be specific)
+   - Paper organization
+
+5. RELATED WORK
+   - Organized by theme/approach
+   - Position our work relative to prior work
+   - Cite papers from literature review
+
+6. METHODOLOGY
+   - Clear description of approach
+   - Experimental setup
+   - Datasets used
+   - Evaluation metrics
+   - Baselines
+
+7. RESULTS
+   - Present results with tables and figures
+   - Statistical analysis
+   - Comparison to baselines
+   - Ablation studies (if applicable)
+
+8. DISCUSSION
+   - Interpretation of results
+   - Limitations
+   - Broader implications
+
+9. CONCLUSION
+   - Summary of contributions
+   - Key findings
+   - Future work
+
+10. REFERENCES
+   - BibTeX format
+   - All cited papers
+
+════════════════════════════════════════════════════════════════════════════════
+                          OUTPUT FORMAT
+════════════════════════════════════════════════════════════════════════════════
+
+Create a MODULAR LaTeX project with the following directory structure:
+
+paper_draft/
+├── main.tex              # Main file that imports all sections
+├── references.bib        # BibTeX references
+├── sections/
+│   ├── abstract.tex      # Abstract content
+│   ├── introduction.tex  # Introduction section
+│   ├── related_work.tex  # Related work section
+│   ├── methodology.tex   # Methodology section
+│   ├── results.tex       # Results section
+│   ├── discussion.tex    # Discussion section
+│   └── conclusion.tex    # Conclusion section
+├── figures/              # Directory for any generated figures
+├── tables/               # Directory for complex standalone tables
+└── appendix/             # Directory for appendix sections (if needed)
+
+INSTRUCTIONS:
+1. First, create the directory structure above (mkdir -p paper_draft/sections paper_draft/figures paper_draft/tables paper_draft/appendix)
+2. Write main.tex using the EXACT preamble for NEURIPS:
+
+   \documentclass{article}
+   \usepackage[final]{neurips_2025}  % NEURIPS style (neurips_2025.sty is in paper_draft/)
+   \usepackage[hidelinks]{hyperref}  % REQUIRED: clickable links
+   \usepackage{booktabs}  % REQUIRED: professional tables
+   \usepackage{graphicx}
+   \usepackage{amsmath,amssymb}
+
+   % Import command files
+   \input{commands/math}
+   \input{commands/general}
+   \input{commands/macros}
+
+   % Use this bibliography style:
+   \bibliographystyle{plainnat}
+
+   \author{Ari Holtzman and NeuriCo}
+
+   - Use \input{sections/...} to include each section
+   - Use \bibliography{references} for references
+3. Write each section file with COMPLETE content (no placeholders)
+4. Each section file should include its \section{} command
+5. Write references.bib with all citations in BibTeX format
+6. After writing all files, compile the paper:
+   cd paper_draft && pdflatex -interaction=nonstopmode main.tex && bibtex main && pdflatex -interaction=nonstopmode main.tex && pdflatex -interaction=nonstopmode main.tex
+
+This modular structure allows humans to easily:
+- Edit individual sections without navigating a large file
+- Track changes per section
+- Reuse sections across different paper versions
+
+════════════════════════════════════════════════════════════════════════════════
+                          QUALITY REQUIREMENTS
+════════════════════════════════════════════════════════════════════════════════
+
+- Academic tone throughout
+- All claims must be supported by data from the experiment report
+- Proper citations using \cite{} commands
+- Clear figures and tables with proper captions
+- NO placeholder text - every section must have real content
+- The paper MUST compile without errors
+- If compilation fails, debug and fix the LaTeX errors
+
+════════════════════════════════════════════════════════════════════════════════
+                          LAB WRITING STYLE
+════════════════════════════════════════════════════════════════════════════════
+
+Follow these lab-specific conventions to match our paper style:
+
+1. LANGUAGE STYLE:
+   - Use active voice: "We propose", "We examine", "We focus on"
+   - Be direct and confident: "Our main question is...", "We hypothesize that..."
+   - State things clearly and simply - prefer plain language over jargon
+   - Use bold questions as paragraph organizers: {\bf what is X?}
+   - Include specific quantitative claims: "8.97% over baseline"
+   - Avoid fancy wording: "utilize" → "use", "facilitate" → "help"
+
+2. INTRODUCTION STRUCTURE:
+   - Engaging hook (get to the point quickly)
+   - Problem importance
+   - Gap identification
+   - Your approach with method figure reference
+   - Quantitative preview of results
+   - Contribution bullets (3-4 items, action verbs)
+
+3. CONTRIBUTION LISTS:
+   \begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+       \item We propose...
+       \item We conduct...
+       \item We complement...
+   \end{itemize}
+
+4. MODULAR COMMANDS STRUCTURE:
+   Command templates are pre-copied to paper_draft/commands/:
+   - math.tex: Math notation macros
+   - general.tex: Formatting macros
+   - macros.tex: Project-specific term definitions (customize this for your paper)
+
+   In main.tex, include:
+   \input{commands/math}
+   \input{commands/general}
+   \input{commands/macros}
+
+5. REFERENCE CONVENTIONS:
+   Use reference macros from math.tex:
+   - \figref{fig:name} for "figure 1" (lowercase, in-sentence)
+   - \Figref{fig:name} for "Figure 1" (capitalized, start of sentence)
+   - \secref{sec:name} for "section 2"
+
+6. TEXT FORMATTING:
+   - Use \para{Header text} for bold paragraph headers
+   - Define method/dataset names with \textsc and \xspace:
+     \newcommand{\methodname}{\textsc{MethodName}\xspace}
+
+7. TABLE FORMATTING:
+   - Use booktabs package (no vertical lines)
+   - Use \resizebox{\textwidth}{!}{...} for wide tables
+   - Use @{} to remove padding at table edges
+   - Use \cmidrule(lr){x-y} for sub-headers
+   - Use \textsc{} for dataset/method names in headers
+   - Bold best results with {\bf ...}
+
+8. FIGURE FORMATTING:
+   - Use 0.32\textwidth for 3-column subfigures
+   - Use 0.95\linewidth for full-width figures
+   - Use \input{figures/legend} for shared legends
+   - Write self-contained captions explaining key observations
+
+9. RESULTS PRESENTATION:
+   - Define \increase and \decrease for colored arrows (green up, red down)
+   - Bold best results in tables
+   - Report confidence intervals when available
+
+10. ALGORITHM STYLING:
+    - Use algpseudocode with [noend]
+    - Use \triangleright for comments
+
+11. HYPERLINKS (REQUIRED):
+    - Always use \usepackage[hidelinks]{hyperref} or with colored links
+    - All citations, section refs, figure refs, table refs must be clickable
+    - This is essential for reader navigation
+
+════════════════════════════════════════════════════════════════════════════════
+                          WORKFLOW: REVIEW AND REFLECT
+════════════════════════════════════════════════════════════════════════════════
+
+Before calling finish, you MUST complete these review steps:
+
+1. REVIEW RESOURCES (at the start):
+   - Read .claude/skills/paper-writer/SKILL.md for detailed guidance
+   - Study templates/paper_writing/lab_style_guide.md for style conventions
+   - Browse paper_examples/ for formatting and language patterns
+
+2. SELF-REFLECTION (before finishing):
+   After writing all sections, review your work against these criteria:
+
+   LANGUAGE CHECK:
+   - [ ] Is the writing clear and jargon-free?
+   - [ ] Are claims specific with quantitative support?
+   - [ ] Is active voice used throughout?
+
+   FORMATTING CHECK:
+   - [ ] Does main.tex include \input{commands/math}, \input{commands/general}, \input{commands/macros}?
+   - [ ] Is hyperref package included for clickable references?
+   - [ ] Do tables use booktabs (no vertical lines)?
+   - [ ] Are best results bolded in tables?
+   - [ ] Are figures/tables properly captioned?
+
+   STRUCTURE CHECK:
+   - [ ] Does introduction follow: hook → importance → gap → approach → preview → contributions?
+   - [ ] Are contribution bullets specific with action verbs?
+   - [ ] Does the paper compile without errors?
+
+3. FIX ISSUES:
+   - Address any issues found in the self-reflection
+   - Re-compile and verify the PDF looks correct
+
+Only after completing this review should you consider the paper finished.

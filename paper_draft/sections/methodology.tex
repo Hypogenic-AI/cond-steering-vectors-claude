@@ -1,0 +1,71 @@
+\section{Methodology}
+\label{sec:method}
+
+We describe our experimental protocol in three stages: per-sample steering vector extraction and variance analysis (\secref{sec:method_variance}), first-order model fitting (\secref{sec:method_firstorder}), and applied steering evaluation (\secref{sec:method_steering}).
+
+\subsection{Problem Setup}
+\label{sec:method_setup}
+
+Let $\gM$ denote a language model with $L$ transformer layers and hidden dimension $d$. Given a behavioral concept (\eg truthfulness, sycophancy), we have access to $N$ contrastive pairs $\{(x_i^+, x_i^-)\}_{i=1}^N$, where $x_i^+$ exhibits the target behavior and $x_i^-$ does not. Let $\vh_i^{+,\ell}$ and $\vh_i^{-,\ell}$ denote the residual stream activations at layer $\ell$ for the positive and negative completions, respectively. The \emph{per-sample steering vector} at layer $\ell$ is:
+\begin{equation}
+\label{eq:per_sample}
+\vv_i^\ell = \vh_i^{+,\ell} - \vh_i^{-,\ell}
+\end{equation}
+The standard \caa vector is the sample mean: $\vmean^\ell = \frac{1}{N}\sum_{i=1}^N \vv_i^\ell$.
+
+\subsection{Variance Analysis}
+\label{sec:method_variance}
+
+To quantify how well the static \caa vector approximates per-sample vectors, we measure the fraction of total variance unexplained by the mean:
+\begin{equation}
+\label{eq:variance_unexplained}
+\eta^\ell = 1 - \frac{\|\vmean^\ell\|^2}{\frac{1}{N}\sum_{i=1}^N \|\vv_i^\ell\|^2}
+\end{equation}
+A value of $\eta^\ell \approx 0$ would indicate that per-sample vectors are well-approximated by the mean; $\eta^\ell \approx 1$ indicates the mean captures almost none of the typical vector's energy. We also compute the cosine similarity between each per-sample vector and the \caa mean, and perform PCA on the set $\{\vv_i^\ell\}$ to characterize the subspace dimensionality of steering vector variation.
+
+\subsection{First-Order Model}
+\label{sec:method_firstorder}
+
+We model the effective steering direction as a linear function of contextual features:
+\begin{equation}
+\label{eq:first_order_model}
+\vv_i^\ell \approx \vmean^\ell + \mJ^\ell \cdot \phix_i
+\end{equation}
+where $\phix_i \in \R^k$ are contextual features and $\mJ^\ell \in \R^{d \times k}$ is the Jacobian matrix mapping context to steering vector corrections. We extract contextual features by applying PCA to the prompt activations at layer $\ell$, retaining the top $k=50$ components. This captures the dominant modes of variation in how the model represents different inputs.
+
+We fit $\mJ^\ell$ via ridge regression with 5-fold cross-validation. The regularization strength is selected from $\{10^{-3}, 10^{-2}, \ldots, 10^3\}$ by nested cross-validation within the training folds. We evaluate using cross-validated $R^2$:
+\begin{equation}
+R^2 = 1 - \frac{\sum_i \|\vv_i^\ell - \hat{\vv}_i^\ell\|^2}{\sum_i \|\vv_i^\ell - \vmean^\ell\|^2}
+\end{equation}
+where $\hat{\vv}_i^\ell$ is the predicted steering vector from held-out fold predictions. A zeroth-order model predicts $\vmean^\ell$ for all samples, yielding $R^2 \leq 0$ by construction on held-out data. A positive $R^2$ for the first-order model indicates that contextual features explain variance beyond the mean. We use paired $t$-tests across folds to assess statistical significance.
+
+\subsection{Applied Steering}
+\label{sec:method_steering}
+
+To test whether improved vector prediction translates to behavioral outcomes, we apply steering vectors during inference and measure multiple-choice question (MCQ) accuracy. For each test sample $x_i$, we inject a steering vector at layer $\ell$ during the forward pass:
+\begin{equation}
+\vh_i^{\prime,\ell} = \vh_i^\ell + \alpha \cdot \hat{\vv}_i^\ell
+\end{equation}
+where $\alpha = 3.0$ is the steering multiplier and $\hat{\vv}_i^\ell$ is the predicted steering vector. We compare four conditions:
+\begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+    \item \textbf{Baseline}: No steering ($\alpha = 0$).
+    \item \textbf{Zeroth-order}: $\hat{\vv}_i^\ell = \vmean^\ell$ for all samples (standard \caa).
+    \item \textbf{First-order}: $\hat{\vv}_i^\ell = \vmean^\ell + \mJ^\ell \cdot \phix_i$ (our method).
+    \item \textbf{Oracle}: $\hat{\vv}_i^\ell = \vv_i^\ell$, the true per-sample vector (upper bound).
+\end{itemize}
+We report MCQ accuracy (fraction of samples where $P(\text{correct}) > P(\text{incorrect})$ after steering), steerable rate (fraction where steering moves probability in the correct direction), and mean log-probability difference.
+
+\subsection{Experimental Details}
+\label{sec:method_details}
+
+\para{Model.} We use \pythia~\citep{biderman2023pythia}, a 2.8B-parameter autoregressive language model with 32 transformer layers and hidden dimension 2560. We chose Pythia for its fully open access and extensive use in interpretability research.
+
+\para{Datasets.} We evaluate on two benchmarks:
+\begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+    \item \textbf{Anthropic \mwe}~\citep{perez2022discovering}: 3{,}252 contrastive MCQ pairs testing AI self-awareness behaviors. We use 400 samples for activation extraction (250 train / 100 test for applied steering, 50 held out).
+    \item \textbf{\tqa}~\citep{lin2022truthfulqa} (mc1 split): 817 questions with correct/incorrect answer choices. We use 300 samples for extraction (200 train / 100 test for applied steering).
+\end{itemize}
+
+\para{Layers.} We extract activations and evaluate steering at layers $\{8, 12, 16, 20, 24, 28\}$, spanning early, middle, and late transformer blocks.
+
+\para{Reproducibility.} All experiments use random seed 42. We use PyTorch 2.4.0 with CUDA 12.5 on 4$\times$ NVIDIA RTX A6000 GPUs. Activations are stored as compressed \texttt{.npz} files. Code is available at our project repository.

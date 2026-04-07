@@ -1,0 +1,27 @@
+\section{Introduction}
+\label{sec:intro}
+
+Steering vectors have emerged as one of the most promising lightweight techniques for controlling language model behavior at inference time~\citep{turner2023activation,rimsky2023steering}. The core idea is simple: compute a direction in activation space that corresponds to a target behavior, then add a scaled version of this vector during the forward pass. This approach requires no gradient computation, no fine-tuning, and negligible additional compute. Yet recent work has exposed a fundamental limitation: static steering vectors are unreliable across diverse inputs, working well on some prompts but failing or even reversing on others~\citep{tan2024analyzing,braun2025understanding}.
+
+{\bf Why do static vectors fail?} The standard method---Contrastive Activation Addition (\caa)---computes a single mean-difference vector averaged over contrastive pairs and applies it uniformly to all inputs~\citep{rimsky2023steering}. This assumes that the activation-space direction corresponding to a behavioral concept is constant regardless of context. But if concepts are represented not as fixed directions but as \emph{context-dependent subspaces}---where the relevant direction shifts based on what the model is processing---then a single static vector is at best a zeroth-order approximation.
+
+This observation motivates a natural question: {\bf how does the effective steering direction vary with context, and can we model this variation?} The literature offers endpoints on a spectrum. At one end, \caa applies a constant vector. At the other, Steering Vector Fields (\svf) learn a fully nonlinear mapping from activations to steering directions using an MLP~\citep{li2026steering}. Between these extremes, binary conditional methods like \cast apply or withhold a fixed vector based on input classification~\citep{lee2024cast}, while input-adaptive methods like \sadi scale steering by the input's own activations~\citep{wang2024sadi}. However, \emph{no prior work has tested whether a simple linear model of context-dependence captures meaningful variance}---the natural first-order term in a Taylor expansion of the steering function.
+
+We propose and test the \emph{first-order steering vector hypothesis}: that the effective steering direction for a concept varies approximately linearly with measurable contextual features. Formally, we model:
+\begin{equation}
+\label{eq:first_order}
+\veff(\vx) \approx \vmean + \mJ \cdot \phix
+\end{equation}
+where $\vmean$ is the static \caa vector, $\mJ \in \R^{d \times k}$ is a Jacobian matrix, and $\phix \in \R^k$ are contextual features extracted from the input's activations via PCA. This first-order model adds only a single matrix multiply at inference time, making it computationally cheap compared to \svf's MLP while potentially capturing the dominant mode of context-dependent variation.
+
+We evaluate this hypothesis on \pythia using two behavioral benchmarks: Anthropic Model-Written Evaluations (\mwe) and \tqa. Our experiments reveal three findings. First, per-sample steering vectors exhibit massive variance---93--99\% is \emph{not} explained by the mean---confirming that a single static direction is a very rough approximation. Second, a first-order linear model captures a modest but statistically significant additional fraction of this variance ($R^2$ improvement of $+0.06$ to $+0.09$, $p < 0.05$). Third, and most practically relevant, first-order steering consistently improves behavioral outcomes: on \tqa, accuracy rises from 22--31\% (zeroth-order) to 28--36\% (first-order), with gains of up to 10 percentage points on \mwe.
+
+Our contributions are:
+\begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+    \item We quantify the inadequacy of static steering vectors, showing that 93--99\% of per-sample steering vector variance is unexplained by the \caa mean across two benchmarks and six layers.
+    \item We propose and evaluate a first-order (linearly context-dependent) steering model that provides a principled intermediate between static \caa and nonlinear \svf, requiring only one matrix multiply at inference time.
+    \item We demonstrate that first-order steering consistently improves behavioral outcomes over zeroth-order baselines, achieving up to 10 percentage point accuracy gains despite capturing only a modest fraction of total variance.
+    \item We analyze the geometry of steering vector variation across layers, finding that first-order context-dependence is strongest at early-to-mid layers (8--16) and diminishes at later layers, consistent with the interpretability literature on layer-wise representation structure.
+\end{itemize}
+
+The rest of this paper is organized as follows. \Secref{sec:related} reviews related work on steering vectors and adaptive intervention methods. \Secref{sec:method} describes our first-order model and experimental protocol. \Secref{sec:results} presents variance analysis, model fitting, and applied steering results. \Secref{sec:discussion} discusses implications and limitations, and \secref{sec:conclusion} concludes.

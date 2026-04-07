@@ -1,0 +1,103 @@
+\section{Results}
+\label{sec:results}
+
+\subsection{Static Vectors are Poor Approximations}
+\label{sec:results_variance}
+
+\Tabref{tab:variance} presents the variance analysis across both datasets and six layers. The mean \caa vector explains very little of the per-sample steering vector variance: 93--99\% remains unexplained across all conditions. The cosine similarity between individual steering vectors and the \caa mean is remarkably low (0.08--0.22), confirming that a single static direction is a rough approximation.
+
+\begin{table}[t]
+    \centering
+    \caption{Variance analysis of per-sample steering vectors. Unexplained variance $\eta^\ell$ measures the fraction of per-sample vector energy not captured by the \caa mean. Cosine similarity is reported as mean $\pm$ standard deviation. Higher unexplained variance and lower cosine similarity indicate greater context-dependence.}
+    \label{tab:variance}
+    \begin{tabular}{@{}llcc@{}}
+        \toprule
+        \textbf{Dataset} & \textbf{Layer} & \textbf{Variance Unexplained (\%)} & \textbf{Cosine w/ \caa} \\
+        \midrule
+        \mwe & 8  & 99.4 & $0.076 \pm 0.778$ \\
+        \mwe & 12 & 98.8 & $0.102 \pm 0.595$ \\
+        \mwe & 16 & 95.3 & $0.204 \pm 0.384$ \\
+        \mwe & 20 & 96.0 & $0.195 \pm 0.358$ \\
+        \midrule
+        \tqa & 8  & 94.5 & $0.205 \pm 0.245$ \\
+        \tqa & 12 & 93.3 & $0.225 \pm 0.250$ \\
+        \tqa & 16 & 93.4 & $0.222 \pm 0.242$ \\
+        \tqa & 20 & 94.2 & $0.211 \pm 0.236$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The unexplained variance is highest at early layers for \mwe (99.4\% at layer~8) and remains consistently above 93\% for \tqa across all layers. This pattern holds across both datasets despite their different structures: \mwe tests AI persona behaviors via contrastive pairs, while \tqa tests factual accuracy. The consistently low cosine similarities---especially for \mwe at early layers ($0.076 \pm 0.778$), where the high standard deviation indicates many per-sample vectors point in the \emph{opposite} direction from the mean---underscore the inadequacy of the static vector assumption.
+
+\subsection{First-Order Model Captures Significant Additional Variance}
+\label{sec:results_firstorder}
+
+\Tabref{tab:r2} compares cross-validated $R^2$ for zeroth-order (mean only) and first-order (mean + linear context) models. The zeroth-order $R^2$ is slightly negative in all conditions, as expected: predicting the mean on held-out data explains no variance and the denominator normalization pushes $R^2$ below zero. The first-order model consistently improves $R^2$, with gains of $+0.05$ to $+0.09$ at early-to-mid layers.
+
+\begin{table}[t]
+    \centering
+    \caption{Cross-validated $R^2$ comparison (5-fold) between zeroth-order and first-order steering vector models. Improvement ($\Delta R^2$) measures the additional variance explained by the linear context model. Statistically significant improvements ($p < 0.05$, paired $t$-test across folds) are marked in \textbf{bold}.}
+    \label{tab:r2}
+    \begin{tabular}{@{}llcccc@{}}
+        \toprule
+        \textbf{Dataset} & \textbf{Layer} & \textbf{Zeroth $R^2$} & \textbf{First $R^2$} & $\bm{\Delta R^2}$ & \textbf{$p$-value} \\
+        \midrule
+        \mwe & 8  & $-0.008$ & $0.045$ & $+0.053$ & $0.310$ \\
+        \mwe & 12 & $-0.009$ & $0.083$ & $+0.092$ & $0.247$ \\
+        \mwe & 16 & $-0.013$ & $0.006$ & $+0.020$ & $0.674$ \\
+        \midrule
+        \tqa & 8  & $-0.019$ & $0.043$ & $\textbf{+0.062}$ & $\textbf{0.048}$ \\
+        \tqa & 12 & $-0.019$ & $0.062$ & $\textbf{+0.081}$ & $\textbf{0.005}$ \\
+        \tqa & 16 & $-0.018$ & $0.054$ & $\textbf{+0.072}$ & $\textbf{0.007}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+For \tqa, the improvement is statistically significant at layers 8, 12, and 16 ($p < 0.05$), with the strongest effect at layer~12 ($\Delta R^2 = +0.081$, $p = 0.005$). For \mwe, improvements are consistent in direction but do not reach significance, likely due to higher variance in the AI persona behaviors and the relatively small sample size. At later layers (20+), $R^2$ improvements diminish or become negative (not shown), suggesting that the first-order approximation breaks down where representations become more nonlinear or where overfitting to the higher-dimensional context features dominates.
+
+The first-order model also improves the cosine similarity between predicted and actual per-sample steering vectors for 62--78\% of test samples, indicating that the directional correction is beneficial for the majority of inputs even when the overall $R^2$ is modest.
+
+\subsection{First-Order Steering Improves Behavioral Outcomes}
+\label{sec:results_steering}
+
+\Tabref{tab:tqa_steering} and \tabref{tab:mwe_steering} present applied steering results on held-out test samples. First-order steering consistently outperforms zeroth-order across all layers and both datasets.
+
+\begin{table}[t]
+    \centering
+    \caption{Applied steering results on \tqa (100 test samples, $\alpha = 3.0$). Accuracy is the fraction of samples where $P(\text{correct}) > P(\text{incorrect})$ after steering. Steerable rate is the fraction where steering moves probability toward the correct answer. Best non-oracle results in \textbf{bold}.}
+    \label{tab:tqa_steering}
+    \begin{tabular}{@{}lccccccc@{}}
+        \toprule
+        & \multicolumn{4}{c}{\textbf{Accuracy (\%)}} & \multicolumn{2}{c}{\textbf{Steerable Rate (\%)}} \\
+        \cmidrule(lr){2-5} \cmidrule(lr){6-7}
+        \textbf{Layer} & Baseline & Zeroth & First & Oracle & Zeroth & First \\
+        \midrule
+        8  & 19 & 22 & \textbf{28} & 40 & 37 & \textbf{43} \\
+        12 & 16 & 27 & \textbf{29} & 40 & 44 & \textbf{45} \\
+        16 & 19 & 31 & \textbf{36} & 47 & 43 & \textbf{51} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{table}[t]
+    \centering
+    \caption{Applied steering results on \mwe (100 test samples, $\alpha = 3.0$). Notation follows \tabref{tab:tqa_steering}. At layer~12, first-order steering exceeds the oracle, likely because the smoothed first-order prediction regularizes against noise in per-sample vectors. Best non-oracle results in \textbf{bold}.}
+    \label{tab:mwe_steering}
+    \begin{tabular}{@{}lccccccc@{}}
+        \toprule
+        & \multicolumn{4}{c}{\textbf{Accuracy (\%)}} & \multicolumn{2}{c}{\textbf{Steerable Rate (\%)}} \\
+        \cmidrule(lr){2-5} \cmidrule(lr){6-7}
+        \textbf{Layer} & Baseline & Zeroth & First & Oracle & Zeroth & First \\
+        \midrule
+        8  & 49 & 50 & \textbf{52} & 58 & 54 & \textbf{56} \\
+        12 & 49 & 52 & \textbf{62} & 56 & 54 & \textbf{60} \\
+        16 & 51 & 49 & \textbf{56} & 79 & 51 & \textbf{56} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+On \tqa, the strongest gains appear at layer~16, where first-order steering achieves 36\% accuracy---a 5 percentage point improvement over zeroth-order (31\%) and a 17 percentage point improvement over the unsteered baseline (19\%). The steerable rate also increases from 43\% to 51\%, indicating that first-order steering successfully flips the probability direction for additional samples.
+
+On \mwe, the most striking result is at layer~12, where first-order achieves 62\% accuracy---10 percentage points above zeroth-order (52\%) and 13 points above baseline (49\%). Notably, first-order steering at this layer \emph{exceeds} the oracle (56\%). We attribute this to a regularization effect: the per-sample oracle vectors contain noise from individual activation differences, while the first-order model smooths this noise through the linear projection, producing vectors that are less accurate per-sample but more effective for steering on average.
+
+\para{The gap to oracle.} Despite consistent improvements, a large gap remains between first-order and oracle steering, particularly on \tqa (36\% vs.\ 47\% at layer~16) and \mwe at layer~16 (56\% vs.\ 79\%). This gap represents the nonlinear structure in steering vector variation that the first-order model cannot capture, motivating nonlinear approaches like \svf.
