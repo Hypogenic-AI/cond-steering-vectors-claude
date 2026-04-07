@@ -1,0 +1,29 @@
+idea:
+  title: Conditional Steering Vectors
+  domain: nlp
+  hypothesis: 'Linear representations in language models change over the course of
+    a conversation; there exists a space that describes how a given vector will behave
+    in a given context. Traditional steering vectors are the zeroth order case, always
+    having the same effect, but it is hypothesized that first order vectors exist
+    which change linearly based on a singular contextual feature.
+
+    '
+  background:
+    description: 'Linear representations in language models can change dramatically
+      over a conversation. Maybe one of the best ways we can figure out how LLMs work
+      is to figure out a space that describes what a given vector will do in a given
+      context. In this view, traditional steering vectors are the zeroth order case:
+      a vector that always has the same effect. But what about a first order case,
+      a vector that changes linearly based on a singular feature in the context? Have
+      we found one of those?
+
+      '
+  metadata:
+    author: Ari Holtzman
+    source: IdeaHub
+    source_url: https://hypogenic.ai/ideahub/idea/1bp7sjkSbVfBBKE4djMd
+    idea_id: conditional_steering_vectors_20260407_012835_f3099945
+    created_at: '2026-04-07T01:28:35.739343'
+    status: submitted
+    github_repo_name: cond-steering-vectors-claude
+    github_repo_url: https://github.com/Hypogenic-AI/cond-steering-vectors-claude
